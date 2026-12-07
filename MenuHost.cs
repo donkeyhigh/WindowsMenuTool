@@ -38,7 +38,7 @@ sealed partial class MenuHost : Form
     const int FindRow = 32;        // room taken from the top of the pad while the search box is open
     const int RowHeight = 22;
     const int MinHeight = 340;
-    const string AppVersion = "1.0.34";   // also in VERSION
+    const string AppVersion = "1.0.35";   // also in VERSION
     public static string Version { get { return AppVersion; } }
     const string RepoOwner = "donkeyhigh";
     const string RepoName = "WindowsMenuTool";
@@ -79,6 +79,8 @@ sealed partial class MenuHost : Form
     readonly Font headFont = new Font("Segoe UI", 8.5f);
     readonly Label title = new Label();
     readonly TextBox pad = new TextBox();
+    readonly System.Windows.Forms.Timer padSaveTimer = new System.Windows.Forms.Timer();
+    bool padDirty;             // the pad has changes not yet written to pad.txt
     readonly Label padStatus = new Label();
     readonly TextBox findBox = new TextBox();
     readonly Label findStatus = new Label();
@@ -237,14 +239,21 @@ sealed partial class MenuHost : Form
         pad.ForeColor = Color.White;
         pad.Font = new Font("Segoe UI", 10f);
         pad.HideSelection = false;   // keep the search match visible while the search box has the focus
+        pad.Text = Config.LoadPad();
         pad.TextChanged += delegate
         {
             lastKey = DateTime.Now;
             padStatus.Text = pad.TextLength + " characters";
+            padDirty = true;
+            padSaveTimer.Stop();
+            padSaveTimer.Start();
         };
         Controls.Add(pad);
+        // Saved 2 s after the last change, when the menu closes, and when the program exits.
+        padSaveTimer.Interval = 2000;
+        padSaveTimer.Tick += delegate { SavePad(); };
 
-        padStatus.Text = "0 characters";
+        padStatus.Text = pad.TextLength + " characters";
         padStatus.ForeColor = Color.FromArgb(156, 163, 175);
         padStatus.Font = headFont;
         padStatus.AutoSize = true;
@@ -395,6 +404,14 @@ sealed partial class MenuHost : Form
         Focus();
     }
 
+    void SavePad()
+    {
+        padSaveTimer.Stop();
+        if (!padDirty) return;
+        padDirty = false;
+        Config.SavePad(pad.Text);
+    }
+
     // giveBackFocus false: the menu keeps the foreground so a program started right after can take it over.
     void CloseMenu(bool giveBackFocus = true)
     {
@@ -404,6 +421,7 @@ sealed partial class MenuHost : Form
         top = 0;
         timer.Stop();
         CloseFind(false);
+        SavePad();
         Location = Parked;
         // The parked window would otherwise keep the keyboard. Give it back to the window that had it.
         if (giveBackFocus) GiveFocusTo(previousForeground);
@@ -669,6 +687,7 @@ sealed partial class MenuHost : Form
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        SavePad();   // also runs on Exit and on Windows shutdown or restart
         UnregisterOwnHotkey();
         tray.Visible = false;
         tray.Dispose();

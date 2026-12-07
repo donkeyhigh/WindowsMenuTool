@@ -100,6 +100,29 @@ static class Config
         File.WriteAllText(FilePath, json, Encoding.UTF8);
     }
 
+    // The text pad is kept in its own file, so it survives an exit or restart.
+    static readonly string PadPath = Path.Combine(Dir, "pad.txt");
+
+    public static string LoadPad()
+    {
+        try { return File.Exists(PadPath) ? File.ReadAllText(PadPath, Encoding.UTF8) : ""; }
+        catch (Exception) { return ""; }
+    }
+
+    // Writes to a temp file first, so a power cut mid-write cannot wipe the saved text.
+    public static void SavePad(string text)
+    {
+        try
+        {
+            Directory.CreateDirectory(Dir);
+            string tmp = PadPath + ".tmp";
+            File.WriteAllText(tmp, text, Encoding.UTF8);
+            if (File.Exists(PadPath)) File.Replace(tmp, PadPath, null);
+            else File.Move(tmp, PadPath);
+        }
+        catch (Exception) { }
+    }
+
     // Parses text like "Win+Alt+X" (modifiers Win, Ctrl, Alt, Shift, then one key).
     // At least one modifier is required, so the hotkey cannot be a plain letter.
     public static bool TryParseHotkey(string text, out uint mods, out uint vk)
